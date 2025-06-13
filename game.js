@@ -306,7 +306,7 @@ class WiiBowlingGame {
         
         pinPositions.forEach((pos, index) => {
             const pin = new THREE.Mesh(pinGeometry, pinMaterial);
-            pin.position.set(laneOffset + pos[0] * 0.35, pinHeight / 2, -45 - pos[1] * 0.35); // Increased spacing from 0.24 to 0.35
+            pin.position.set(laneOffset + pos[0] * 0.45, pinHeight / 2, -45 - pos[1] * 0.45); // Increased spacing from 0.35 to 0.45
             pin.castShadow = true;
             pin.receiveShadow = true;
             this.scene.add(pin);
@@ -327,6 +327,9 @@ class WiiBowlingGame {
             const pinBody = new CANNON.Body({ mass: 1.6 }); // Real pin weight ~3.5 lbs
             pinBody.addShape(pinShape);
             pinBody.position.copy(pin.position);
+            // Add slight stabilization by setting initial angular velocity to zero
+            pinBody.angularVelocity.set(0, 0, 0);
+            pinBody.velocity.set(0, 0, 0);
             this.world.addBody(pinBody);
             
             const pinId = `${laneIndex}-${index}`;
