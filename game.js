@@ -281,11 +281,11 @@ class WiiBowlingGame {
             [1.5, 3], [0.5, 3], [-0.5, 3], [-1.5, 3]
         ];
         
-        // Realistic bowling pin dimensions (scaled down)
+        // Realistic bowling pin dimensions (properly scaled)
         // Real pins: 15" tall, 4.75" diameter at base, 2.03" at neck
-        const pinHeight = 0.8;
-        const pinBaseRadius = 0.12;
-        const pinNeckRadius = 0.05;
+        const pinHeight = 1.5;        // Increased from 0.8
+        const pinBaseRadius = 0.25;   // Increased from 0.12
+        const pinNeckRadius = 0.12;   // Increased from 0.05
         
         // Create pin geometry with proper shape
         const pinGeometry = new THREE.CylinderGeometry(
@@ -306,7 +306,7 @@ class WiiBowlingGame {
         
         pinPositions.forEach((pos, index) => {
             const pin = new THREE.Mesh(pinGeometry, pinMaterial);
-            pin.position.set(laneOffset + pos[0] * 0.24, pinHeight / 2, -45 - pos[1] * 0.24);
+            pin.position.set(laneOffset + pos[0] * 0.35, pinHeight / 2, -45 - pos[1] * 0.35); // Increased spacing from 0.24 to 0.35
             pin.castShadow = true;
             pin.receiveShadow = true;
             this.scene.add(pin);
