@@ -1,0 +1,528 @@
+import * as THREE from 'three';
+import * as CANNON from 'cannon-es';
+
+class WiiBowlingGame {
+    constructor() {
+        this.scene = null;
+        this.camera = null;
+        this.renderer = null;
+        this.world = null;
+        this.room = null;
+        
+        this.isMobile = this.detectMobile();
+        this.isDesktop = !this.isMobile;
+        
+        this.playerLanes = new Map();
+        this.myLaneIndex = 0;
+        this.totalLanes = 8;
+        
+        this.bowlingBalls = new Map();
+        this.pins = new Map();
+        
+        this.gyroData = { alpha: 0, beta: 0, gamma: 0 };
+        this.isHoldingBall = false;
+        this.hasThrown = false;
+        
+        this.depthEstimation = null;
+        this.playerDepth = 0;
+        
+        this.init();
+    }
+    
+    detectMobile() {
+        return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || 
+               (window.innerWidth <= 768);
+    }
+    
+    async init() {
+        await this.setupMultiplayer();
+        
+        if (this.isMobile) {
+            this.setupMobileControls();
+            document.getElementById('mobileControls').style.display = 'flex';
+        } else {
+            this.setupDesktopGame();
+            this.setupDepthEstimation();
+        }
+        
+        this.setupUI();
+    }
+    
+    async setupMultiplayer() {
+        this.room = new WebsimSocket();
+        await this.room.initialize();
+        
+        // Initialize player state
+        this.room.updatePresence({
+            deviceType: this.isMobile ? 'mobile' : 'desktop',
+            laneIndex: this.myLaneIndex,
+            score: 0,
+            frame: 1,
+            isHoldingBall: false,
+            gyro: { alpha: 0, beta: 0, gamma: 0 },
+            depth: 0,
+            ballPosition: { x: 0, y: 0, z: 0 },
+            ballVelocity: { x: 0, y: 0, z: 0 }
+        });
+        
+        this.room.subscribePresence((presence) => {
+            this.updatePlayersUI();
+            this.handlePlayerUpdates(presence);
+        });
+        
+        this.room.onmessage = (event) => {
+            const data = event.data;
+            switch (data.type) {
+                case 'connected':
+                    console.log(`Player connected: ${data.username}`);
+                    this.assignLane(data.clientId);
+                    break;
+                case 'disconnected':
+                    console.log(`Player disconnected: ${data.username}`);
+                    this.removeLane(data.clientId);
+                    break;
+                case 'ball_thrown':
+                    if (this.isDesktop) {
+                        this.handleBallThrow(data);
+                    }
+                    break;
+            }
+        };
+        
+        this.updateConnectionStatus(true);
+    }
+    
+    assignLane(clientId) {
+        if (!this.playerLanes.has(clientId)) {
+            const availableLanes = Array.from({length: this.totalLanes}, (_, i) => i)
+                .filter(i => !Array.from(this.playerLanes.values()).includes(i));
+            
+            if (availableLanes.length > 0) {
+                const laneIndex = availableLanes[0];
+                this.playerLanes.set(clientId, laneIndex);
+                
+                if (clientId === this.room.clientId) {
+                    this.myLaneIndex = laneIndex;
+                }
+                
+                if (this.isDesktop) {
+                    this.createLane(laneIndex);
+                }
+            }
+        }
+    }
+    
+    setupDesktopGame() {
+        this.setupThreeJS();
+        this.setupPhysics();
+        this.createBowlingAlley();
+        this.startRenderLoop();
+    }
+    
+    setupThreeJS() {
+        const canvas = document.getElementById('gameCanvas');
+        
+        // Scene
+        this.scene = new THREE.Scene();
+        this.scene.background = new THREE.Color(0x87CEEB);
+        
+        // Camera
+        this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        this.camera.position.set(0, 5, 15);
+        this.camera.lookAt(0, 0, -20);
+        
+        // Renderer
+        this.renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+        this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0x404040, 0.4);
+        this.scene.add(ambientLight);
+        
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        directionalLight.position.set(0, 50, 20);
+        directionalLight.castShadow = true;
+        directionalLight.shadow.mapSize.width = 2048;
+        directionalLight.shadow.mapSize.height = 2048;
+        this.scene.add(directionalLight);
+        
+        // Spot lights for each lane
+        for (let i = 0; i < this.totalLanes; i++) {
+            const spotlight = new THREE.SpotLight(0xffffff, 0.5);
+            spotlight.position.set((i - 3.5) * 4, 20, -30);
+            spotlight.target.position.set((i - 3.5) * 4, 0, -50);
+            spotlight.castShadow = true;
+            this.scene.add(spotlight);
+            this.scene.add(spotlight.target);
+        }
+    }
+    
+    setupPhysics() {
+        this.world = new CANNON.World();
+        this.world.gravity.set(0, -9.82, 0);
+        this.world.broadphase = new CANNON.NaiveBroadphase();
+    }
+    
+    createBowlingAlley() {
+        // Create multiple lanes
+        for (let i = 0; i < this.totalLanes; i++) {
+            this.createLane(i);
+        }
+    }
+    
+    createLane(laneIndex) {
+        const laneOffset = (laneIndex - 3.5) * 4;
+        
+        // Lane floor
+        const laneGeometry = new THREE.PlaneGeometry(3, 60);
+        const laneMaterial = new THREE.MeshLambertMaterial({ 
+            color: laneIndex === this.myLaneIndex ? 0x8B4513 : 0x654321 
+        });
+        const lane = new THREE.Mesh(laneGeometry, laneMaterial);
+        lane.rotation.x = -Math.PI / 2;
+        lane.position.set(laneOffset, 0, -25);
+        lane.receiveShadow = true;
+        this.scene.add(lane);
+        
+        // Lane physics
+        const laneShape = new CANNON.Plane();
+        const laneBody = new CANNON.Body({ mass: 0 });
+        laneBody.addShape(laneShape);
+        laneBody.position.set(laneOffset, 0, -25);
+        laneBody.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
+        this.world.addBody(laneBody);
+        
+        // Pins
+        this.createPins(laneIndex, laneOffset);
+        
+        // Ball return
+        const ballReturnGeometry = new THREE.CylinderGeometry(0.3, 0.3, 0.5, 16);
+        const ballReturnMaterial = new THREE.MeshLambertMaterial({ color: 0x333333 });
+        const ballReturn = new THREE.Mesh(ballReturnGeometry, ballReturnMaterial);
+        ballReturn.position.set(laneOffset - 1, 0.25, 5);
+        this.scene.add(ballReturn);
+        
+        // Create bowling ball for this lane
+        this.createBowlingBall(laneIndex, laneOffset);
+        
+        // Lane markers
+        const markerGeometry = new THREE.CylinderGeometry(0.05, 0.05, 0.1, 8);
+        const markerMaterial = new THREE.MeshLambertMaterial({ color: 0xffffff });
+        for (let j = 0; j < 7; j++) {
+            const marker = new THREE.Mesh(markerGeometry, markerMaterial);
+            marker.position.set(laneOffset, 0.05, -5 - j * 5);
+            this.scene.add(marker);
+        }
+    }
+    
+    createPins(laneIndex, laneOffset) {
+        const pinPositions = [
+            [0, 0], [0.5, 1], [-0.5, 1], [1, 2], [0, 2], [-1, 2],
+            [1.5, 3], [0.5, 3], [-0.5, 3], [-1.5, 3]
+        ];
+        
+        const pinGeometry = new THREE.CylinderGeometry(0.1, 0.15, 0.4, 8);
+        const pinMaterial = new THREE.MeshLambertMaterial({ color: 0xffffff });
+        
+        const pinShape = new CANNON.Cylinder(0.1, 0.15, 0.4, 8);
+        
+        pinPositions.forEach((pos, index) => {
+            const pin = new THREE.Mesh(pinGeometry, pinMaterial);
+            pin.position.set(laneOffset + pos[0] * 0.3, 0.2, -45 - pos[1] * 0.3);
+            pin.castShadow = true;
+            this.scene.add(pin);
+            
+            const pinBody = new CANNON.Body({ mass: 0.5 });
+            pinBody.addShape(pinShape);
+            pinBody.position.copy(pin.position);
+            this.world.addBody(pinBody);
+            
+            const pinId = `${laneIndex}-${index}`;
+            this.pins.set(pinId, { mesh: pin, body: pinBody });
+        });
+    }
+    
+    createBowlingBall(laneIndex, laneOffset) {
+        const ballGeometry = new THREE.SphereGeometry(0.3, 32, 32);
+        const ballMaterial = new THREE.MeshLambertMaterial({ color: 0xff0000 });
+        const ball = new THREE.Mesh(ballGeometry, ballMaterial);
+        ball.position.set(laneOffset, 0.3, 5);
+        ball.castShadow = true;
+        this.scene.add(ball);
+        
+        const ballShape = new CANNON.Sphere(0.3);
+        const ballBody = new CANNON.Body({ mass: 7 });
+        ballBody.addShape(ballShape);
+        ballBody.position.copy(ball.position);
+        this.world.addBody(ballBody);
+        
+        this.bowlingBalls.set(laneIndex, { mesh: ball, body: ballBody });
+    }
+    
+    setupMobileControls() {
+        const bowlingBall = document.getElementById('bowlingBall');
+        
+        // Touch events
+        bowlingBall.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            this.isHoldingBall = true;
+            this.room.updatePresence({ isHoldingBall: true });
+            this.room.send({ type: 'ball_grabbed', echo: false });
+        });
+        
+        bowlingBall.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            if (this.isHoldingBall) {
+                this.throwBall();
+            }
+        });
+        
+        // Mouse events for testing
+        bowlingBall.addEventListener('mousedown', (e) => {
+            this.isHoldingBall = true;
+            this.room.updatePresence({ isHoldingBall: true });
+            this.room.send({ type: 'ball_grabbed', echo: false });
+        });
+        
+        bowlingBall.addEventListener('mouseup', (e) => {
+            if (this.isHoldingBall) {
+                this.throwBall();
+            }
+        });
+        
+        // Gyroscope
+        this.requestGyroPermission();
+    }
+    
+    async requestGyroPermission() {
+        if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+            const permission = await DeviceMotionEvent.requestPermission();
+            if (permission === 'granted') {
+                this.setupGyroscope();
+            }
+        } else {
+            this.setupGyroscope();
+        }
+    }
+    
+    setupGyroscope() {
+        window.addEventListener('deviceorientation', (event) => {
+            this.gyroData = {
+                alpha: event.alpha || 0,
+                beta: event.beta || 0,
+                gamma: event.gamma || 0
+            };
+            
+            document.getElementById('alpha').textContent = Math.round(this.gyroData.alpha);
+            document.getElementById('beta').textContent = Math.round(this.gyroData.beta);
+            document.getElementById('gamma').textContent = Math.round(this.gyroData.gamma);
+            
+            if (this.isHoldingBall) {
+                this.room.updatePresence({ 
+                    gyro: this.gyroData,
+                    isHoldingBall: true 
+                });
+            }
+        });
+    }
+    
+    throwBall() {
+        if (!this.isHoldingBall) return;
+        
+        this.isHoldingBall = false;
+        this.hasThrown = true;
+        
+        // Calculate throw velocity based on gyro data
+        const throwVelocity = {
+            x: (this.gyroData.gamma || 0) * 0.1,
+            y: 0,
+            z: -Math.abs(this.gyroData.beta || 0) * 0.3 - 10
+        };
+        
+        this.room.send({
+            type: 'ball_thrown',
+            velocity: throwVelocity,
+            gyro: this.gyroData,
+            echo: false
+        });
+        
+        this.room.updatePresence({ 
+            isHoldingBall: false,
+            ballVelocity: throwVelocity 
+        });
+        
+        setTimeout(() => {
+            this.hasThrown = false;
+        }, 3000);
+    }
+    
+    async setupDepthEstimation() {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ 
+                video: { facingMode: 'user' } 
+            });
+            
+            const video = document.createElement('video');
+            video.srcObject = stream;
+            video.play();
+            
+            // Simple depth estimation based on face size
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            
+            setInterval(() => {
+                if (video.videoWidth > 0) {
+                    canvas.width = video.videoWidth;
+                    canvas.height = video.videoHeight;
+                    ctx.drawImage(video, 0, 0);
+                    
+                    // Simple depth estimation (placeholder)
+                    // In a real implementation, you'd use face detection
+                    this.playerDepth = Math.random() * 5 + 5; // 5-10 units
+                    
+                    this.room.updatePresence({ depth: this.playerDepth });
+                }
+            }, 100);
+            
+        } catch (error) {
+            console.log('Camera access denied or not available');
+        }
+    }
+    
+    handlePlayerUpdates(presence) {
+        Object.keys(presence).forEach(clientId => {
+            const player = presence[clientId];
+            
+            if (player.deviceType === 'mobile' && this.isDesktop) {
+                // Update ball position based on mobile input
+                this.updateBallFromMobile(clientId, player);
+            }
+        });
+    }
+    
+    updateBallFromMobile(clientId, playerData) {
+        const laneIndex = this.playerLanes.get(clientId);
+        if (laneIndex === undefined) return;
+        
+        const ball = this.bowlingBalls.get(laneIndex);
+        if (!ball) return;
+        
+        if (playerData.isHoldingBall) {
+            // Position ball based on gyro data
+            const laneOffset = (laneIndex - 3.5) * 4;
+            const gyro = playerData.gyro || { alpha: 0, beta: 0, gamma: 0 };
+            
+            ball.mesh.position.x = laneOffset + (gyro.gamma || 0) * 0.02;
+            ball.mesh.position.z = 5 - (playerData.depth || 0) * 0.5;
+            ball.body.position.copy(ball.mesh.position);
+            ball.body.velocity.set(0, 0, 0);
+        }
+    }
+    
+    handleBallThrow(data) {
+        const laneIndex = this.playerLanes.get(data.clientId);
+        if (laneIndex === undefined) return;
+        
+        const ball = this.bowlingBalls.get(laneIndex);
+        if (!ball) return;
+        
+        // Apply throw velocity
+        ball.body.velocity.set(
+            data.velocity.x,
+            data.velocity.y,
+            data.velocity.z
+        );
+    }
+    
+    setupUI() {
+        this.updatePlayersUI();
+        this.updateConnectionStatus(true);
+        
+        // Hide device detection after connection
+        setTimeout(() => {
+            document.getElementById('deviceDetection').style.display = 'none';
+        }, 3000);
+    }
+    
+    updatePlayersUI() {
+        const playerList = document.getElementById('playerList');
+        playerList.innerHTML = '';
+        
+        Object.keys(this.room.peers).forEach(clientId => {
+            const peer = this.room.peers[clientId];
+            const presence = this.room.presence[clientId] || {};
+            
+            const playerItem = document.createElement('div');
+            playerItem.className = 'player-item';
+            
+            const avatar = document.createElement('img');
+            avatar.src = peer.avatarUrl;
+            avatar.className = 'player-avatar';
+            
+            const info = document.createElement('div');
+            info.innerHTML = `
+                <div>${peer.username}</div>
+                <div style="font-size: 12px; opacity: 0.7;">
+                    ${presence.deviceType || 'unknown'} - Lane ${presence.laneIndex + 1}
+                </div>
+            `;
+            
+            playerItem.appendChild(avatar);
+            playerItem.appendChild(info);
+            playerList.appendChild(playerItem);
+        });
+    }
+    
+    updateConnectionStatus(connected) {
+        const status = document.getElementById('connectionStatus');
+        status.textContent = connected ? 'Connected' : 'Disconnected';
+        status.className = connected ? 'connected' : 'disconnected';
+    }
+    
+    startRenderLoop() {
+        const animate = () => {
+            requestAnimationFrame(animate);
+            
+            // Update physics
+            this.world.step(1/60);
+            
+            // Sync physics with graphics
+            this.bowlingBalls.forEach((ball) => {
+                ball.mesh.position.copy(ball.body.position);
+                ball.mesh.quaternion.copy(ball.body.quaternion);
+            });
+            
+            this.pins.forEach((pin) => {
+                pin.mesh.position.copy(pin.body.position);
+                pin.mesh.quaternion.copy(pin.body.quaternion);
+            });
+            
+            // Camera follows player's lane
+            const targetX = (this.myLaneIndex - 3.5) * 4;
+            this.camera.position.x += (targetX - this.camera.position.x) * 0.1;
+            
+            this.renderer.render(this.scene, this.camera);
+        };
+        
+        animate();
+    }
+    
+    removeLane(clientId) {
+        this.playerLanes.delete(clientId);
+    }
+}
+
+// Initialize the game
+const game = new WiiBowlingGame();
+
+// Handle window resize
+window.addEventListener('resize', () => {
+    if (game.camera && game.renderer) {
+        game.camera.aspect = window.innerWidth / window.innerHeight;
+        game.camera.updateProjectionMatrix();
+        game.renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+});
+
