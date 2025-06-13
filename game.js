@@ -18,6 +18,7 @@ class WiiBowlingGame {
         
         this.bowlingBalls = new Map();
         this.pins = new Map();
+        this.playerFigures = new Map();
         
         this.gyroData = { alpha: 0, beta: 0, gamma: 0 };
         this.isHoldingBall = false;
@@ -43,6 +44,7 @@ class WiiBowlingGame {
         } else {
             this.setupDesktopGame();
             this.setupDepthEstimation();
+            this.setupBodyTracking();
         }
         
         this.setupUI();
@@ -62,7 +64,8 @@ class WiiBowlingGame {
             gyro: { alpha: 0, beta: 0, gamma: 0 },
             depth: 0,
             ballPosition: { x: 0, y: 0, z: 0 },
-            ballVelocity: { x: 0, y: 0, z: 0 }
+            ballVelocity: { x: 0, y: 0, z: 0 },
+            poseData: this.poseData
         });
         
         this.room.subscribePresence((presence) => {
@@ -265,6 +268,9 @@ class WiiBowlingGame {
         // Create bowling ball for this lane
         this.createBowlingBall(laneIndex, laneOffset);
         
+        // Create player figure for this lane
+        this.createPlayerFigure(laneIndex, laneOffset);
+        
         // Lane markers
         const markerGeometry = new THREE.CylinderGeometry(0.05, 0.05, 0.1, 8);
         const markerMaterial = new THREE.MeshLambertMaterial({ color: 0xffffff });
@@ -353,6 +359,103 @@ class WiiBowlingGame {
         this.world.addBody(ballBody);
         
         this.bowlingBalls.set(laneIndex, { mesh: ball, body: ballBody });
+    }
+    
+    createPlayerFigure(laneIndex, laneOffset) {
+        const figureGroup = new THREE.Group();
+        
+        // Head
+        const headGeometry = new THREE.SphereGeometry(0.12, 16, 16);
+        const headMaterial = new THREE.MeshLambertMaterial({ color: 0xFFDBB5 });
+        const head = new THREE.Mesh(headGeometry, headMaterial);
+        head.position.set(0, 1.7, 0);
+        head.castShadow = true;
+        figureGroup.add(head);
+        
+        // Torso
+        const torsoGeometry = new THREE.CylinderGeometry(0.15, 0.18, 0.6, 12);
+        const torsoMaterial = new THREE.MeshLambertMaterial({ color: 0x4169E1 });
+        const torso = new THREE.Mesh(torsoGeometry, torsoMaterial);
+        torso.position.set(0, 1.2, 0);
+        torso.castShadow = true;
+        figureGroup.add(torso);
+        
+        // Arms
+        const armGeometry = new THREE.CylinderGeometry(0.04, 0.04, 0.5, 8);
+        const armMaterial = new THREE.MeshLambertMaterial({ color: 0xFFDBB5 });
+        
+        // Left upper arm
+        const leftUpperArm = new THREE.Mesh(armGeometry, armMaterial);
+        leftUpperArm.position.set(-0.25, 1.35, 0);
+        leftUpperArm.castShadow = true;
+        figureGroup.add(leftUpperArm);
+        
+        // Right upper arm
+        const rightUpperArm = new THREE.Mesh(armGeometry, armMaterial);
+        rightUpperArm.position.set(0.25, 1.35, 0);
+        rightUpperArm.castShadow = true;
+        figureGroup.add(rightUpperArm);
+        
+        // Left forearm
+        const leftForearm = new THREE.Mesh(armGeometry, armMaterial);
+        leftForearm.position.set(-0.25, 0.8, 0);
+        leftForearm.castShadow = true;
+        figureGroup.add(leftForearm);
+        
+        // Right forearm
+        const rightForearm = new THREE.Mesh(armGeometry, armMaterial);
+        rightForearm.position.set(0.25, 0.8, 0);
+        rightForearm.castShadow = true;
+        figureGroup.add(rightForearm);
+        
+        // Legs
+        const legGeometry = new THREE.CylinderGeometry(0.06, 0.06, 0.6, 8);
+        const legMaterial = new THREE.MeshLambertMaterial({ color: 0x2F4F4F });
+        
+        // Left upper leg
+        const leftUpperLeg = new THREE.Mesh(legGeometry, legMaterial);
+        leftUpperLeg.position.set(-0.1, 0.6, 0);
+        leftUpperLeg.castShadow = true;
+        figureGroup.add(leftUpperLeg);
+        
+        // Right upper leg
+        const rightUpperLeg = new THREE.Mesh(legGeometry, legMaterial);
+        rightUpperLeg.position.set(0.1, 0.6, 0);
+        rightUpperLeg.castShadow = true;
+        figureGroup.add(rightUpperLeg);
+        
+        // Left lower leg
+        const leftLowerLeg = new THREE.Mesh(legGeometry, legMaterial);
+        leftLowerLeg.position.set(-0.1, 0.2, 0);
+        leftLowerLeg.castShadow = true;
+        figureGroup.add(leftLowerLeg);
+        
+        // Right lower leg
+        const rightLowerLeg = new THREE.Mesh(legGeometry, legMaterial);
+        rightLowerLeg.position.set(0.1, 0.2, 0);
+        rightLowerLeg.castShadow = true;
+        figureGroup.add(rightLowerLeg);
+        
+        // Position figure at the lane
+        figureGroup.position.set(laneOffset, 0, 6);
+        this.scene.add(figureGroup);
+        
+        // Store figure parts for animation
+        const figureParts = {
+            group: figureGroup,
+            head,
+            torso,
+            leftUpperArm,
+            rightUpperArm,
+            leftForearm,
+            rightForearm,
+            leftUpperLeg,
+            rightUpperLeg,
+            leftLowerLeg,
+            rightLowerLeg
+        };
+        
+        this.playerFigures.set(laneIndex, figureParts);
     }
     
     setupMobileControls() {
@@ -485,6 +588,214 @@ class WiiBowlingGame {
         }
     }
     
+    async setupSimpleDepthEstimation() {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ 
+                video: { facingMode: 'user' } 
+            });
+            
+            const video = document.createElement('video');
+            video.srcObject = stream;
+            video.play();
+            
+            // Simple depth estimation based on face size
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            
+            setInterval(() => {
+                if (video.videoWidth > 0) {
+                    canvas.width = video.videoWidth;
+                    canvas.height = video.videoHeight;
+                    ctx.drawImage(video, 0, 0);
+                    
+                    // Simple depth estimation (placeholder)
+                    // In a real implementation, you'd use face detection
+                    this.playerDepth = Math.random() * 5 + 5; // 5-10 units
+                    
+                    this.room.updatePresence({ depth: this.playerDepth });
+                }
+            }, 100);
+            
+        } catch (error) {
+            console.log('Camera access denied or not available');
+        }
+    }
+    
+    async setupBodyTracking() {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ 
+                video: { 
+                    facingMode: 'user',
+                    width: { ideal: 640 },
+                    height: { ideal: 480 }
+                } 
+            });
+            
+            const video = document.createElement('video');
+            video.srcObject = stream;
+            video.style.position = 'absolute';
+            video.style.top = '10px';
+            video.style.right = '10px';
+            video.style.width = '160px';
+            video.style.height = '120px';
+            video.style.zIndex = '1000';
+            video.style.border = '2px solid #fff';
+            video.style.borderRadius = '8px';
+            video.autoplay = true;
+            video.muted = true;
+            document.body.appendChild(video);
+            
+            // Load MediaPipe Pose
+            const script = document.createElement('script');
+            script.src = 'https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js';
+            document.head.appendChild(script);
+            
+            script.onload = () => {
+                const pose = new Pose({
+                    locateFile: (file) => {
+                        return `https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/${file}`;
+                    }
+                });
+                
+                pose.setOptions({
+                    modelComplexity: 1,
+                    smoothLandmarks: true,
+                    enableSegmentation: false,
+                    smoothSegmentation: true,
+                    minDetectionConfidence: 0.5,
+                    minTrackingConfidence: 0.5
+                });
+                
+                pose.onResults((results) => {
+                    if (results.poseLandmarks && results.poseLandmarks.length > 0) {
+                        this.processPoseData(results.poseLandmarks);
+                    }
+                });
+                
+                const processFrame = async () => {
+                    if (video.videoWidth > 0) {
+                        await pose.send({ image: video });
+                    }
+                    requestAnimationFrame(processFrame);
+                };
+                
+                video.addEventListener('loadeddata', () => {
+                    processFrame();
+                });
+                
+                this.bodyTracking = pose;
+            };
+            
+        } catch (error) {
+            console.log('Camera access denied or MediaPipe not available:', error);
+            // Fallback to simple depth estimation
+            this.setupSimpleDepthEstimation();
+        }
+    }
+    
+    processPoseData(landmarks) {
+        // MediaPipe pose landmark indices
+        const landmarkMap = {
+            head: 0,
+            leftShoulder: 11,
+            rightShoulder: 12,
+            leftElbow: 13,
+            rightElbow: 14,
+            leftWrist: 15,
+            rightWrist: 16,
+            leftHip: 23,
+            rightHip: 24,
+            leftKnee: 25,
+            rightKnee: 26,
+            leftAnkle: 27,
+            rightAnkle: 28
+        };
+        
+        // Update pose data
+        Object.keys(landmarkMap).forEach(joint => {
+            const landmark = landmarks[landmarkMap[joint]];
+            if (landmark) {
+                this.poseData[joint] = {
+                    x: (landmark.x - 0.5) * 2, // Normalize to -1 to 1
+                    y: (0.5 - landmark.y) * 2, // Flip Y and normalize
+                    z: landmark.z || 0
+                };
+            }
+        });
+        
+        // Update depth based on shoulder distance
+        const shoulderDistance = Math.abs(this.poseData.leftShoulder.x - this.poseData.rightShoulder.x);
+        this.playerDepth = Math.max(0, (0.5 - shoulderDistance) * 10);
+        
+        // Update figure animation
+        this.updatePlayerFigure();
+        
+        // Broadcast pose data
+        this.room.updatePresence({ 
+            poseData: this.poseData,
+            depth: this.playerDepth 
+        });
+    }
+    
+    updatePlayerFigure() {
+        const figure = this.playerFigures.get(this.myLaneIndex);
+        if (!figure) return;
+        
+        // Move figure based on depth
+        figure.group.position.z = 6 - this.playerDepth * 0.5;
+        
+        // Animate arms based on pose data
+        if (this.poseData.leftShoulder && this.poseData.leftElbow) {
+            const leftArmAngle = Math.atan2(
+                this.poseData.leftElbow.y - this.poseData.leftShoulder.y,
+                this.poseData.leftElbow.x - this.poseData.leftShoulder.x
+            );
+            figure.leftUpperArm.rotation.z = leftArmAngle;
+        }
+        
+        if (this.poseData.rightShoulder && this.poseData.rightElbow) {
+            const rightArmAngle = Math.atan2(
+                this.poseData.rightElbow.y - this.poseData.rightShoulder.y,
+                this.poseData.rightElbow.x - this.poseData.rightShoulder.x
+            );
+            figure.rightUpperArm.rotation.z = rightArmAngle;
+        }
+        
+        // Animate forearms
+        if (this.poseData.leftElbow && this.poseData.leftWrist) {
+            const leftForearmAngle = Math.atan2(
+                this.poseData.leftWrist.y - this.poseData.leftElbow.y,
+                this.poseData.leftWrist.x - this.poseData.leftElbow.x
+            );
+            figure.leftForearm.rotation.z = leftForearmAngle;
+        }
+        
+        if (this.poseData.rightElbow && this.poseData.rightWrist) {
+            const rightForearmAngle = Math.atan2(
+                this.poseData.rightWrist.y - this.poseData.rightElbow.y,
+                this.poseData.rightWrist.x - this.poseData.rightElbow.x
+            );
+            figure.rightForearm.rotation.z = rightForearmAngle;
+        }
+        
+        // Simple leg animation based on hip movement
+        if (this.poseData.leftHip && this.poseData.leftKnee) {
+            const leftLegAngle = Math.atan2(
+                this.poseData.leftKnee.y - this.poseData.leftHip.y,
+                this.poseData.leftKnee.x - this.poseData.leftHip.x
+            );
+            figure.leftUpperLeg.rotation.z = leftLegAngle * 0.5;
+        }
+        
+        if (this.poseData.rightHip && this.poseData.rightKnee) {
+            const rightLegAngle = Math.atan2(
+                this.poseData.rightKnee.y - this.poseData.rightHip.y,
+                this.poseData.rightKnee.x - this.poseData.rightHip.x
+            );
+            figure.rightUpperLeg.rotation.z = rightLegAngle * 0.5;
+        }
+    }
+    
     handlePlayerUpdates(presence) {
         Object.keys(presence).forEach(clientId => {
             const player = presence[clientId];
@@ -493,7 +804,47 @@ class WiiBowlingGame {
                 // Update ball position based on mobile input
                 this.updateBallFromMobile(clientId, player);
             }
+            
+            // Update other players' figures
+            if (clientId !== this.room.clientId && player.poseData) {
+                this.updateOtherPlayerFigure(clientId, player);
+            }
         });
+    }
+    
+    updateOtherPlayerFigure(clientId, playerData) {
+        const laneIndex = this.playerLanes.get(clientId);
+        if (laneIndex === undefined) return;
+        
+        const figure = this.playerFigures.get(laneIndex);
+        if (!figure) return;
+        
+        // Update figure position based on depth
+        if (playerData.depth !== undefined) {
+            figure.group.position.z = 6 - playerData.depth * 0.5;
+        }
+        
+        // Update figure pose based on pose data
+        if (playerData.poseData) {
+            const pose = playerData.poseData;
+            
+            // Animate arms
+            if (pose.leftShoulder && pose.leftElbow) {
+                const leftArmAngle = Math.atan2(
+                    pose.leftElbow.y - pose.leftShoulder.y,
+                    pose.leftElbow.x - pose.leftShoulder.x
+                );
+                figure.leftUpperArm.rotation.z = leftArmAngle;
+            }
+            
+            if (pose.rightShoulder && pose.rightElbow) {
+                const rightArmAngle = Math.atan2(
+                    pose.rightElbow.y - pose.rightShoulder.y,
+                    pose.rightElbow.x - pose.rightShoulder.x
+                );
+                figure.rightUpperArm.rotation.z = rightArmAngle;
+            }
+        }
     }
     
     updateBallFromMobile(clientId, playerData) {
