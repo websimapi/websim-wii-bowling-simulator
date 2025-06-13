@@ -777,21 +777,33 @@ class WiiBowlingGame {
             rightAnkle: 28
         };
         
-        // Update pose data with safety checks
+        // Update pose data with safety checks and visibility thresholds
         Object.keys(landmarkMap).forEach(joint => {
             const landmark = landmarks[landmarkMap[joint]];
             if (landmark && this.poseData[joint]) {
-                this.poseData[joint] = {
-                    x: (landmark.x - 0.5) * 2, // Normalize to -1 to 1
-                    y: (0.5 - landmark.y) * 2, // Flip Y and normalize
-                    z: landmark.z || 0,
-                    visibility: landmark.visibility || 0
-                };
+                // Only update if landmark is detected with reasonable confidence
+                const visibility = landmark.visibility || 0;
+                const isVisible = visibility > 0.3; // Lower threshold for better hand/arm tracking
+                
+                if (isVisible) {
+                    this.poseData[joint] = {
+                        x: (landmark.x - 0.5) * 2, // Normalize to -1 to 1
+                        y: (0.5 - landmark.y) * 2, // Flip Y and normalize
+                        z: landmark.z || 0,
+                        visibility: visibility
+                    };
+                } else {
+                    // Keep previous position but mark as not visible
+                    if (this.poseData[joint]) {
+                        this.poseData[joint].visibility = 0;
+                    }
+                }
             }
         });
         
         // Update depth based on shoulder distance with safety checks
-        if (this.poseData.leftShoulder && this.poseData.rightShoulder) {
+        if (this.poseData.leftShoulder && this.poseData.rightShoulder && 
+            this.poseData.leftShoulder.visibility > 0.3 && this.poseData.rightShoulder.visibility > 0.3) {
             const shoulderDistance = Math.abs(this.poseData.leftShoulder.x - this.poseData.rightShoulder.x);
             this.playerDepth = Math.max(0, (0.5 - shoulderDistance) * 10);
         }
@@ -835,12 +847,18 @@ class WiiBowlingGame {
     
     animateFromPoseData(figure) {
         const pose = this.poseData;
-        const smoothing = 0.15; // Interpolation factor for smooth movement
+        const smoothing = 0.2; // Slightly faster response for better hand tracking
         
-        // Helper function to calculate joint rotation with constraints
+        // Helper function to calculate joint rotation with constraints and visibility check
         const calculateJointRotation = (joint1, joint2, axis = 'z', constraintMin = -Math.PI/2, constraintMax = Math.PI/2) => {
-            if (!joint1 || !joint2 || joint1.visibility < 0.5 || joint2.visibility < 0.5) {
-                return 0;
+            if (!joint1 || !joint2) {
+                return null; // Return null if joints don't exist
+            }
+            
+            // Check visibility - if either joint is not visible enough, return null
+            const minVisibility = 0.2; // Lower threshold for better tracking
+            if (joint1.visibility < minVisibility || joint2.visibility < minVisibility) {
+                return null;
             }
             
             let angle = 0;
@@ -861,72 +879,109 @@ class WiiBowlingGame {
             return Math.max(constraintMin, Math.min(constraintMax, angle));
         };
         
-        // Animate shoulders
-        if (pose.leftShoulder && pose.leftElbow) {
-            const leftShoulderAngle = calculateJointRotation(pose.leftShoulder, pose.leftElbow, 'z', -Math.PI, Math.PI/4);
-            const targetRotZ = figure.prevRotations.leftShoulder.z + (leftShoulderAngle - figure.prevRotations.leftShoulder.z) * smoothing;
-            figure.leftShoulderPivot.rotation.z = targetRotZ;
-            figure.prevRotations.leftShoulder.z = targetRotZ;
-        }
+        // Helper function to smoothly interpolate rotation
+        const smoothRotation = (currentRot, targetRot, prevRot, smoothingFactor) => {
+            if (targetRot === null) {
+                // If no target, slowly return to neutral position
+                return prevRot + (0 - prevRot) * (smoothingFactor * 0.5);
+            }
+            return prevRot + (targetRot - prevRot) * smoothingFactor;
+        };
         
-        if (pose.rightShoulder && pose.rightElbow) {
-            const rightShoulderAngle = calculateJointRotation(pose.rightShoulder, pose.rightElbow, 'z', -Math.PI/4, Math.PI);
-            const targetRotZ = figure.prevRotations.rightShoulder.z + (rightShoulderAngle - figure.prevRotations.rightShoulder.z) * smoothing;
-            figure.rightShoulderPivot.rotation.z = targetRotZ;
-            figure.prevRotations.rightShoulder.z = targetRotZ;
-        }
+        // Animate shoulders with better tracking
+        const leftShoulderAngle = calculateJointRotation(pose.leftShoulder, pose.leftElbow, 'z', -Math.PI * 0.8, Math.PI/3);
+        const leftShoulderTargetZ = smoothRotation(
+            figure.leftShoulderPivot.rotation.z, 
+            leftShoulderAngle, 
+            figure.prevRotations.leftShoulder.z, 
+            smoothing
+        );
+        figure.leftShoulderPivot.rotation.z = leftShoulderTargetZ;
+        figure.prevRotations.leftShoulder.z = leftShoulderTargetZ;
         
-        // Animate elbows
-        if (pose.leftElbow && pose.leftWrist) {
-            const leftElbowAngle = calculateJointRotation(pose.leftElbow, pose.leftWrist, 'z', -Math.PI/2, Math.PI/2);
-            const targetRotZ = figure.prevRotations.leftElbow.z + (leftElbowAngle - figure.prevRotations.leftElbow.z) * smoothing;
-            figure.leftElbowPivot.rotation.z = targetRotZ;
-            figure.prevRotations.leftElbow.z = targetRotZ;
-        }
+        const rightShoulderAngle = calculateJointRotation(pose.rightShoulder, pose.rightElbow, 'z', -Math.PI/3, Math.PI * 0.8);
+        const rightShoulderTargetZ = smoothRotation(
+            figure.rightShoulderPivot.rotation.z, 
+            rightShoulderAngle, 
+            figure.prevRotations.rightShoulder.z, 
+            smoothing
+        );
+        figure.rightShoulderPivot.rotation.z = rightShoulderTargetZ;
+        figure.prevRotations.rightShoulder.z = rightShoulderTargetZ;
         
-        if (pose.rightElbow && pose.rightWrist) {
-            const rightElbowAngle = calculateJointRotation(pose.rightElbow, pose.rightWrist, 'z', -Math.PI/2, Math.PI/2);
-            const targetRotZ = figure.prevRotations.rightElbow.z + (rightElbowAngle - figure.prevRotations.rightElbow.z) * smoothing;
-            figure.rightElbowPivot.rotation.z = targetRotZ;
-            figure.prevRotations.rightElbow.z = targetRotZ;
-        }
+        // Animate elbows with better hand tracking
+        const leftElbowAngle = calculateJointRotation(pose.leftElbow, pose.leftWrist, 'z', -Math.PI * 0.7, Math.PI/4);
+        const leftElbowTargetZ = smoothRotation(
+            figure.leftElbowPivot.rotation.z, 
+            leftElbowAngle, 
+            figure.prevRotations.leftElbow.z, 
+            smoothing
+        );
+        figure.leftElbowPivot.rotation.z = leftElbowTargetZ;
+        figure.prevRotations.leftElbow.z = leftElbowTargetZ;
+        
+        const rightElbowAngle = calculateJointRotation(pose.rightElbow, pose.rightWrist, 'z', -Math.PI/4, Math.PI * 0.7);
+        const rightElbowTargetZ = smoothRotation(
+            figure.rightElbowPivot.rotation.z, 
+            rightElbowAngle, 
+            figure.prevRotations.rightElbow.z, 
+            smoothing
+        );
+        figure.rightElbowPivot.rotation.z = rightElbowTargetZ;
+        figure.prevRotations.rightElbow.z = rightElbowTargetZ;
         
         // Animate hips
-        if (pose.leftHip && pose.leftKnee) {
-            const leftHipAngle = calculateJointRotation(pose.leftHip, pose.leftKnee, 'x', -Math.PI/6, Math.PI/3);
-            const targetRotX = figure.prevRotations.leftHip.x + (leftHipAngle - figure.prevRotations.leftHip.x) * smoothing;
-            figure.leftHipPivot.rotation.x = targetRotX;
-            figure.prevRotations.leftHip.x = targetRotX;
-        }
+        const leftHipAngle = calculateJointRotation(pose.leftHip, pose.leftKnee, 'x', -Math.PI/4, Math.PI/2);
+        const leftHipTargetX = smoothRotation(
+            figure.leftHipPivot.rotation.x, 
+            leftHipAngle, 
+            figure.prevRotations.leftHip.x, 
+            smoothing
+        );
+        figure.leftHipPivot.rotation.x = leftHipTargetX;
+        figure.prevRotations.leftHip.x = leftHipTargetX;
         
-        if (pose.rightHip && pose.rightKnee) {
-            const rightHipAngle = calculateJointRotation(pose.rightHip, pose.rightKnee, 'x', -Math.PI/6, Math.PI/3);
-            const targetRotX = figure.prevRotations.rightHip.x + (rightHipAngle - figure.prevRotations.rightHip.x) * smoothing;
-            figure.rightHipPivot.rotation.x = targetRotX;
-            figure.prevRotations.rightHip.x = targetRotX;
-        }
+        const rightHipAngle = calculateJointRotation(pose.rightHip, pose.rightKnee, 'x', -Math.PI/4, Math.PI/2);
+        const rightHipTargetX = smoothRotation(
+            figure.rightHipPivot.rotation.x, 
+            rightHipAngle, 
+            figure.prevRotations.rightHip.x, 
+            smoothing
+        );
+        figure.rightHipPivot.rotation.x = rightHipTargetX;
+        figure.prevRotations.rightHip.x = rightHipTargetX;
         
         // Animate knees
-        if (pose.leftKnee && pose.leftAnkle) {
-            const leftKneeAngle = calculateJointRotation(pose.leftKnee, pose.leftAnkle, 'x', -Math.PI/3, 0);
-            const targetRotX = figure.prevRotations.leftKnee.x + (leftKneeAngle - figure.prevRotations.leftKnee.x) * smoothing;
-            figure.leftKneePivot.rotation.x = targetRotX;
-            figure.prevRotations.leftKnee.x = targetRotX;
-        }
+        const leftKneeAngle = calculateJointRotation(pose.leftKnee, pose.leftAnkle, 'x', -Math.PI/2, 0.1);
+        const leftKneeTargetX = smoothRotation(
+            figure.leftKneePivot.rotation.x, 
+            leftKneeAngle, 
+            figure.prevRotations.leftKnee.x, 
+            smoothing
+        );
+        figure.leftKneePivot.rotation.x = leftKneeTargetX;
+        figure.prevRotations.leftKnee.x = leftKneeTargetX;
         
-        if (pose.rightKnee && pose.rightAnkle) {
-            const rightKneeAngle = calculateJointRotation(pose.rightKnee, pose.rightAnkle, 'x', -Math.PI/3, 0);
-            const targetRotX = figure.prevRotations.rightKnee.x + (rightKneeAngle - figure.prevRotations.rightKnee.x) * smoothing;
-            figure.rightKneePivot.rotation.x = targetRotX;
-            figure.prevRotations.rightKnee.x = targetRotX;
-        }
+        const rightKneeAngle = calculateJointRotation(pose.rightKnee, pose.rightAnkle, 'x', -Math.PI/2, 0.1);
+        const rightKneeTargetX = smoothRotation(
+            figure.rightKneePivot.rotation.x, 
+            rightKneeAngle, 
+            figure.prevRotations.rightKnee.x, 
+            smoothing
+        );
+        figure.rightKneePivot.rotation.x = rightKneeTargetX;
+        figure.prevRotations.rightKnee.x = rightKneeTargetX;
         
-        // Head tracking
-        if (pose.head) {
-            const headTiltX = pose.head.y * 0.3; // Nod
-            const headTiltY = pose.head.x * 0.3; // Turn
+        // Head tracking with better responsiveness
+        if (pose.head && pose.head.visibility > 0.3) {
+            const headTiltX = pose.head.y * 0.4; // Increased sensitivity for nod
+            const headTiltY = pose.head.x * 0.5; // Increased sensitivity for turn
             figure.head.rotation.x += (headTiltX - figure.head.rotation.x) * smoothing;
             figure.head.rotation.y += (headTiltY - figure.head.rotation.y) * smoothing;
+        } else {
+            // Return head to neutral if not visible
+            figure.head.rotation.x += (0 - figure.head.rotation.x) * (smoothing * 0.5);
+            figure.head.rotation.y += (0 - figure.head.rotation.y) * (smoothing * 0.5);
         }
     }
     
@@ -994,23 +1049,67 @@ class WiiBowlingGame {
         // Update figure pose based on pose data
         if (playerData.poseData) {
             const pose = playerData.poseData;
-            const smoothing = 0.1;
+            const smoothing = 0.15;
             
-            // Animate other players with simplified but smooth animations
-            if (pose.leftShoulder && pose.leftElbow && pose.leftShoulder.visibility > 0.5 && pose.leftElbow.visibility > 0.5) {
-                const leftArmAngle = Math.atan2(
-                    pose.leftElbow.y - pose.leftShoulder.y,
-                    pose.leftElbow.x - pose.leftShoulder.x
-                );
-                figure.leftShoulderPivot.rotation.z += (leftArmAngle - figure.leftShoulderPivot.rotation.z) * smoothing;
-            }
+            // Helper function for safe rotation updates
+            const safeRotationUpdate = (pivot, currentRot, joint1, joint2, axis = 'z') => {
+                if (!joint1 || !joint2 || !joint1.visibility || !joint2.visibility) {
+                    return;
+                }
+                
+                if (joint1.visibility > 0.2 && joint2.visibility > 0.2) {
+                    let angle = 0;
+                    switch(axis) {
+                        case 'x':
+                            angle = Math.atan2(joint2.z - joint1.z, joint2.y - joint1.y);
+                            break;
+                        case 'y':
+                            angle = Math.atan2(joint2.x - joint1.x, joint2.z - joint1.z);
+                            break;
+                        case 'z':
+                        default:
+                            angle = Math.atan2(joint2.y - joint1.y, joint2.x - joint1.x);
+                            break;
+                    }
+                    
+                    // Apply constraints based on joint type
+                    let constrainedAngle = angle;
+                    if (axis === 'z') {
+                        constrainedAngle = Math.max(-Math.PI, Math.min(Math.PI, angle));
+                    } else if (axis === 'x') {
+                        constrainedAngle = Math.max(-Math.PI/2, Math.min(Math.PI/2, angle));
+                    }
+                    
+                    pivot.rotation[axis] += (constrainedAngle - pivot.rotation[axis]) * smoothing;
+                }
+            };
             
-            if (pose.rightShoulder && pose.rightElbow && pose.rightShoulder.visibility > 0.5 && pose.rightElbow.visibility > 0.5) {
-                const rightArmAngle = Math.atan2(
-                    pose.rightElbow.y - pose.rightShoulder.y,
-                    pose.rightElbow.x - pose.rightShoulder.x
-                );
-                figure.rightShoulderPivot.rotation.z += (rightArmAngle - figure.rightShoulderPivot.rotation.z) * smoothing;
+            // Animate arms with better error handling
+            safeRotationUpdate(figure.leftShoulderPivot, figure.leftShoulderPivot.rotation.z, 
+                             pose.leftShoulder, pose.leftElbow, 'z');
+            safeRotationUpdate(figure.rightShoulderPivot, figure.rightShoulderPivot.rotation.z, 
+                             pose.rightShoulder, pose.rightElbow, 'z');
+            safeRotationUpdate(figure.leftElbowPivot, figure.leftElbowPivot.rotation.z, 
+                             pose.leftElbow, pose.leftWrist, 'z');
+            safeRotationUpdate(figure.rightElbowPivot, figure.rightElbowPivot.rotation.z, 
+                             pose.rightElbow, pose.rightWrist, 'z');
+            
+            // Animate legs
+            safeRotationUpdate(figure.leftHipPivot, figure.leftHipPivot.rotation.x, 
+                             pose.leftHip, pose.leftKnee, 'x');
+            safeRotationUpdate(figure.rightHipPivot, figure.rightHipPivot.rotation.x, 
+                             pose.rightHip, pose.rightKnee, 'x');
+            safeRotationUpdate(figure.leftKneePivot, figure.leftKneePivot.rotation.x, 
+                             pose.leftKnee, pose.leftAnkle, 'x');
+            safeRotationUpdate(figure.rightKneePivot, figure.rightKneePivot.rotation.x, 
+                             pose.rightKnee, pose.rightAnkle, 'x');
+            
+            // Head tracking for other players
+            if (pose.head && pose.head.visibility > 0.3) {
+                const headTiltX = pose.head.y * 0.3;
+                const headTiltY = pose.head.x * 0.3;
+                figure.head.rotation.x += (headTiltX - figure.head.rotation.x) * smoothing;
+                figure.head.rotation.y += (headTiltY - figure.head.rotation.y) * smoothing;
             }
             
             // Update timestamp for this figure
