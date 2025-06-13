@@ -126,9 +126,9 @@ class WiiBowlingGame {
         this.scene = new THREE.Scene();
         this.scene.background = new THREE.Color(0x87CEEB);
         
-        // Camera
+        // Camera - First person view closer to the lane
         this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-        this.camera.position.set(0, 5, 15);
+        this.camera.position.set(0, 1.8, 8);
         this.camera.lookAt(0, 0, -20);
         
         // Renderer
@@ -341,7 +341,8 @@ class WiiBowlingGame {
         const ballGeometry = new THREE.SphereGeometry(0.3, 32, 32);
         const ballMaterial = new THREE.MeshLambertMaterial({ color: 0xff0000 });
         const ball = new THREE.Mesh(ballGeometry, ballMaterial);
-        ball.position.set(laneOffset, 0.3, 5);
+        // Position ball on top of ball return
+        ball.position.set(laneOffset - 1, 0.8, 5);
         ball.castShadow = true;
         this.scene.add(ball);
         
@@ -592,9 +593,11 @@ class WiiBowlingGame {
                 pin.mesh.quaternion.copy(pin.body.quaternion);
             });
             
-            // Camera follows player's lane
+            // Camera follows player's lane in first person view
             const targetX = (this.myLaneIndex - 3.5) * 4;
             this.camera.position.x += (targetX - this.camera.position.x) * 0.1;
+            this.camera.position.y = 1.8; // Keep camera at eye level
+            this.camera.position.z = 8; // Keep camera close to player position
             
             this.renderer.render(this.scene, this.camera);
         };
