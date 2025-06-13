@@ -27,6 +27,23 @@ class WiiBowlingGame {
         this.depthEstimation = null;
         this.playerDepth = 0;
         
+        // Initialize pose data object
+        this.poseData = {
+            head: { x: 0, y: 0, z: 0 },
+            leftShoulder: { x: 0, y: 0, z: 0 },
+            rightShoulder: { x: 0, y: 0, z: 0 },
+            leftElbow: { x: 0, y: 0, z: 0 },
+            rightElbow: { x: 0, y: 0, z: 0 },
+            leftWrist: { x: 0, y: 0, z: 0 },
+            rightWrist: { x: 0, y: 0, z: 0 },
+            leftHip: { x: 0, y: 0, z: 0 },
+            rightHip: { x: 0, y: 0, z: 0 },
+            leftKnee: { x: 0, y: 0, z: 0 },
+            rightKnee: { x: 0, y: 0, z: 0 },
+            leftAnkle: { x: 0, y: 0, z: 0 },
+            rightAnkle: { x: 0, y: 0, z: 0 }
+        };
+        
         this.init();
     }
     
@@ -711,10 +728,10 @@ class WiiBowlingGame {
             rightAnkle: 28
         };
         
-        // Update pose data
+        // Update pose data with safety checks
         Object.keys(landmarkMap).forEach(joint => {
             const landmark = landmarks[landmarkMap[joint]];
-            if (landmark) {
+            if (landmark && this.poseData[joint]) {
                 this.poseData[joint] = {
                     x: (landmark.x - 0.5) * 2, // Normalize to -1 to 1
                     y: (0.5 - landmark.y) * 2, // Flip Y and normalize
@@ -723,9 +740,11 @@ class WiiBowlingGame {
             }
         });
         
-        // Update depth based on shoulder distance
-        const shoulderDistance = Math.abs(this.poseData.leftShoulder.x - this.poseData.rightShoulder.x);
-        this.playerDepth = Math.max(0, (0.5 - shoulderDistance) * 10);
+        // Update depth based on shoulder distance with safety checks
+        if (this.poseData.leftShoulder && this.poseData.rightShoulder) {
+            const shoulderDistance = Math.abs(this.poseData.leftShoulder.x - this.poseData.rightShoulder.x);
+            this.playerDepth = Math.max(0, (0.5 - shoulderDistance) * 10);
+        }
         
         // Update figure animation
         this.updatePlayerFigure();
