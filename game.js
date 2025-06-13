@@ -194,6 +194,64 @@ class WiiBowlingGame {
         laneBody.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
         this.world.addBody(laneBody);
         
+        // Left gutter
+        const gutterGeometry = new THREE.PlaneGeometry(0.8, 60);
+        const gutterMaterial = new THREE.MeshLambertMaterial({ color: 0x2C2C2C });
+        const leftGutter = new THREE.Mesh(gutterGeometry, gutterMaterial);
+        leftGutter.rotation.x = -Math.PI / 2;
+        leftGutter.position.set(laneOffset - 1.9, -0.1, -25);
+        leftGutter.receiveShadow = true;
+        this.scene.add(leftGutter);
+        
+        // Gutter physics - left
+        const leftGutterShape = new CANNON.Plane();
+        const leftGutterBody = new CANNON.Body({ mass: 0 });
+        leftGutterBody.addShape(leftGutterShape);
+        leftGutterBody.position.set(laneOffset - 1.9, -0.1, -25);
+        leftGutterBody.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
+        this.world.addBody(leftGutterBody);
+        
+        // Right gutter
+        const rightGutter = new THREE.Mesh(gutterGeometry, gutterMaterial);
+        rightGutter.rotation.x = -Math.PI / 2;
+        rightGutter.position.set(laneOffset + 1.9, -0.1, -25);
+        rightGutter.receiveShadow = true;
+        this.scene.add(rightGutter);
+        
+        // Gutter physics - right
+        const rightGutterShape = new CANNON.Plane();
+        const rightGutterBody = new CANNON.Body({ mass: 0 });
+        rightGutterBody.addShape(rightGutterShape);
+        rightGutterBody.position.set(laneOffset + 1.9, -0.1, -25);
+        rightGutterBody.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
+        this.world.addBody(rightGutterBody);
+        
+        // Gutter side walls to contain balls
+        const wallGeometry = new THREE.BoxGeometry(0.1, 0.3, 60);
+        const wallMaterial = new THREE.MeshLambertMaterial({ color: 0x1C1C1C });
+        
+        // Left wall
+        const leftWall = new THREE.Mesh(wallGeometry, wallMaterial);
+        leftWall.position.set(laneOffset - 2.3, 0.15, -25);
+        this.scene.add(leftWall);
+        
+        const leftWallShape = new CANNON.Box(new CANNON.Vec3(0.05, 0.15, 30));
+        const leftWallBody = new CANNON.Body({ mass: 0 });
+        leftWallBody.addShape(leftWallShape);
+        leftWallBody.position.copy(leftWall.position);
+        this.world.addBody(leftWallBody);
+        
+        // Right wall
+        const rightWall = new THREE.Mesh(wallGeometry, wallMaterial);
+        rightWall.position.set(laneOffset + 2.3, 0.15, -25);
+        this.scene.add(rightWall);
+        
+        const rightWallShape = new CANNON.Box(new CANNON.Vec3(0.05, 0.15, 30));
+        const rightWallBody = new CANNON.Body({ mass: 0 });
+        rightWallBody.addShape(rightWallShape);
+        rightWallBody.position.copy(rightWall.position);
+        this.world.addBody(rightWallBody);
+        
         // Pins
         this.createPins(laneIndex, laneOffset);
         
@@ -223,18 +281,50 @@ class WiiBowlingGame {
             [1.5, 3], [0.5, 3], [-0.5, 3], [-1.5, 3]
         ];
         
-        const pinGeometry = new THREE.CylinderGeometry(0.1, 0.15, 0.4, 8);
-        const pinMaterial = new THREE.MeshLambertMaterial({ color: 0xffffff });
+        // Realistic bowling pin dimensions (scaled down)
+        // Real pins: 15" tall, 4.75" diameter at base, 2.03" at neck
+        const pinHeight = 0.8;
+        const pinBaseRadius = 0.12;
+        const pinNeckRadius = 0.05;
         
-        const pinShape = new CANNON.Cylinder(0.1, 0.15, 0.4, 8);
+        // Create pin geometry with proper shape
+        const pinGeometry = new THREE.CylinderGeometry(
+            pinNeckRadius,    // radius top
+            pinBaseRadius,    // radius bottom  
+            pinHeight,        // height
+            12               // radial segments
+        );
+        
+        // Add pin stripes material
+        const pinMaterial = new THREE.MeshLambertMaterial({ 
+            color: 0xFFF8DC,
+            transparent: false
+        });
+        
+        // Physics shape for pins
+        const pinShape = new CANNON.Cylinder(pinNeckRadius, pinBaseRadius, pinHeight, 12);
         
         pinPositions.forEach((pos, index) => {
             const pin = new THREE.Mesh(pinGeometry, pinMaterial);
-            pin.position.set(laneOffset + pos[0] * 0.3, 0.2, -45 - pos[1] * 0.3);
+            pin.position.set(laneOffset + pos[0] * 0.24, pinHeight / 2, -45 - pos[1] * 0.24);
             pin.castShadow = true;
+            pin.receiveShadow = true;
             this.scene.add(pin);
             
-            const pinBody = new CANNON.Body({ mass: 0.5 });
+            // Add red stripes to pins
+            const stripeGeometry = new THREE.RingGeometry(pinNeckRadius * 0.9, pinBaseRadius * 0.9, 12);
+            const stripeMaterial = new THREE.MeshLambertMaterial({ color: 0xFF0000 });
+            const stripe1 = new THREE.Mesh(stripeGeometry, stripeMaterial);
+            stripe1.rotation.x = Math.PI / 2;
+            stripe1.position.set(pin.position.x, pinHeight * 0.3, pin.position.z);
+            this.scene.add(stripe1);
+            
+            const stripe2 = new THREE.Mesh(stripeGeometry, stripeMaterial);
+            stripe2.rotation.x = Math.PI / 2;
+            stripe2.position.set(pin.position.x, pinHeight * 0.7, pin.position.z);
+            this.scene.add(stripe2);
+            
+            const pinBody = new CANNON.Body({ mass: 1.6 }); // Real pin weight ~3.5 lbs
             pinBody.addShape(pinShape);
             pinBody.position.copy(pin.position);
             this.world.addBody(pinBody);
@@ -525,4 +615,3 @@ window.addEventListener('resize', () => {
         game.renderer.setSize(window.innerWidth, window.innerHeight);
     }
 });
-
