@@ -381,95 +381,144 @@ class WiiBowlingGame {
     createPlayerFigure(laneIndex, laneOffset) {
         const figureGroup = new THREE.Group();
         
-        // Head
-        const headGeometry = new THREE.SphereGeometry(0.12, 16, 16);
+        // Improved head proportions
+        const headGeometry = new THREE.SphereGeometry(0.15, 16, 16);
         const headMaterial = new THREE.MeshLambertMaterial({ color: 0xFFDBB5 });
         const head = new THREE.Mesh(headGeometry, headMaterial);
-        head.position.set(0, 1.7, 0);
+        head.position.set(0, 1.65, 0);
         head.castShadow = true;
         figureGroup.add(head);
         
-        // Torso
-        const torsoGeometry = new THREE.CylinderGeometry(0.15, 0.18, 0.6, 12);
+        // Better proportioned torso
+        const torsoGeometry = new THREE.CylinderGeometry(0.2, 0.25, 0.8, 12);
         const torsoMaterial = new THREE.MeshLambertMaterial({ color: 0x4169E1 });
         const torso = new THREE.Mesh(torsoGeometry, torsoMaterial);
-        torso.position.set(0, 1.2, 0);
+        torso.position.set(0, 1.1, 0);
         torso.castShadow = true;
         figureGroup.add(torso);
         
-        // Arms
-        const armGeometry = new THREE.CylinderGeometry(0.04, 0.04, 0.5, 8);
+        // Improved arm proportions and positioning
+        const upperArmGeometry = new THREE.CylinderGeometry(0.05, 0.06, 0.35, 8);
+        const forearmGeometry = new THREE.CylinderGeometry(0.04, 0.05, 0.35, 8);
         const armMaterial = new THREE.MeshLambertMaterial({ color: 0xFFDBB5 });
         
-        // Left upper arm
-        const leftUpperArm = new THREE.Mesh(armGeometry, armMaterial);
-        leftUpperArm.position.set(-0.25, 1.35, 0);
+        // Left upper arm with pivot at shoulder
+        const leftUpperArm = new THREE.Mesh(upperArmGeometry, armMaterial);
+        leftUpperArm.position.set(0, -0.175, 0);
         leftUpperArm.castShadow = true;
-        figureGroup.add(leftUpperArm);
         
-        // Right upper arm
-        const rightUpperArm = new THREE.Mesh(armGeometry, armMaterial);
-        rightUpperArm.position.set(0.25, 1.35, 0);
+        const leftShoulderPivot = new THREE.Group();
+        leftShoulderPivot.position.set(-0.3, 1.4, 0);
+        leftShoulderPivot.add(leftUpperArm);
+        figureGroup.add(leftShoulderPivot);
+        
+        // Right upper arm with pivot at shoulder
+        const rightUpperArm = new THREE.Mesh(upperArmGeometry, armMaterial);
+        rightUpperArm.position.set(0, -0.175, 0);
         rightUpperArm.castShadow = true;
-        figureGroup.add(rightUpperArm);
         
-        // Left forearm
-        const leftForearm = new THREE.Mesh(armGeometry, armMaterial);
-        leftForearm.position.set(-0.25, 0.8, 0);
+        const rightShoulderPivot = new THREE.Group();
+        rightShoulderPivot.position.set(0.3, 1.4, 0);
+        rightShoulderPivot.add(rightUpperArm);
+        figureGroup.add(rightShoulderPivot);
+        
+        // Left forearm with pivot at elbow
+        const leftForearm = new THREE.Mesh(forearmGeometry, armMaterial);
+        leftForearm.position.set(0, -0.175, 0);
         leftForearm.castShadow = true;
-        figureGroup.add(leftForearm);
         
-        // Right forearm
-        const rightForearm = new THREE.Mesh(armGeometry, armMaterial);
-        rightForearm.position.set(0.25, 0.8, 0);
+        const leftElbowPivot = new THREE.Group();
+        leftElbowPivot.position.set(0, -0.35, 0);
+        leftUpperArm.add(leftElbowPivot);
+        leftElbowPivot.add(leftForearm);
+        
+        // Right forearm with pivot at elbow
+        const rightForearm = new THREE.Mesh(forearmGeometry, armMaterial);
+        rightForearm.position.set(0, -0.175, 0);
         rightForearm.castShadow = true;
-        figureGroup.add(rightForearm);
         
-        // Legs
-        const legGeometry = new THREE.CylinderGeometry(0.06, 0.06, 0.6, 8);
+        const rightElbowPivot = new THREE.Group();
+        rightElbowPivot.position.set(0, -0.35, 0);
+        rightUpperArm.add(rightElbowPivot);
+        rightElbowPivot.add(rightForearm);
+        
+        // Improved leg proportions
+        const upperLegGeometry = new THREE.CylinderGeometry(0.08, 0.1, 0.45, 8);
+        const lowerLegGeometry = new THREE.CylinderGeometry(0.06, 0.08, 0.45, 8);
         const legMaterial = new THREE.MeshLambertMaterial({ color: 0x2F4F4F });
         
-        // Left upper leg
-        const leftUpperLeg = new THREE.Mesh(legGeometry, legMaterial);
-        leftUpperLeg.position.set(-0.1, 0.6, 0);
+        // Left upper leg with pivot at hip
+        const leftUpperLeg = new THREE.Mesh(upperLegGeometry, legMaterial);
+        leftUpperLeg.position.set(0, -0.225, 0);
         leftUpperLeg.castShadow = true;
-        figureGroup.add(leftUpperLeg);
         
-        // Right upper leg
-        const rightUpperLeg = new THREE.Mesh(legGeometry, legMaterial);
-        rightUpperLeg.position.set(0.1, 0.6, 0);
+        const leftHipPivot = new THREE.Group();
+        leftHipPivot.position.set(-0.12, 0.7, 0);
+        leftHipPivot.add(leftUpperLeg);
+        figureGroup.add(leftHipPivot);
+        
+        // Right upper leg with pivot at hip
+        const rightUpperLeg = new THREE.Mesh(upperLegGeometry, legMaterial);
+        rightUpperLeg.position.set(0, -0.225, 0);
         rightUpperLeg.castShadow = true;
-        figureGroup.add(rightUpperLeg);
         
-        // Left lower leg
-        const leftLowerLeg = new THREE.Mesh(legGeometry, legMaterial);
-        leftLowerLeg.position.set(-0.1, 0.2, 0);
+        const rightHipPivot = new THREE.Group();
+        rightHipPivot.position.set(0.12, 0.7, 0);
+        rightHipPivot.add(rightUpperLeg);
+        figureGroup.add(rightHipPivot);
+        
+        // Left lower leg with pivot at knee
+        const leftLowerLeg = new THREE.Mesh(lowerLegGeometry, legMaterial);
+        leftLowerLeg.position.set(0, -0.225, 0);
         leftLowerLeg.castShadow = true;
-        figureGroup.add(leftLowerLeg);
         
-        // Right lower leg
-        const rightLowerLeg = new THREE.Mesh(legGeometry, legMaterial);
-        rightLowerLeg.position.set(0.1, 0.2, 0);
+        const leftKneePivot = new THREE.Group();
+        leftKneePivot.position.set(0, -0.45, 0);
+        leftUpperLeg.add(leftKneePivot);
+        leftKneePivot.add(leftLowerLeg);
+        
+        // Right lower leg with pivot at knee
+        const rightLowerLeg = new THREE.Mesh(lowerLegGeometry, legMaterial);
+        rightLowerLeg.position.set(0, -0.225, 0);
         rightLowerLeg.castShadow = true;
-        figureGroup.add(rightLowerLeg);
+        
+        const rightKneePivot = new THREE.Group();
+        rightKneePivot.position.set(0, -0.45, 0);
+        rightUpperLeg.add(rightKneePivot);
+        rightKneePivot.add(rightLowerLeg);
         
         // Position figure at the lane
         figureGroup.position.set(laneOffset, 0, 6);
         this.scene.add(figureGroup);
         
-        // Store figure parts for animation
+        // Store figure parts for animation with proper pivot references
         const figureParts = {
             group: figureGroup,
             head,
             torso,
-            leftUpperArm,
-            rightUpperArm,
-            leftForearm,
-            rightForearm,
-            leftUpperLeg,
-            rightUpperLeg,
-            leftLowerLeg,
-            rightLowerLeg
+            leftShoulderPivot,
+            rightShoulderPivot,
+            leftElbowPivot,
+            rightElbowPivot,
+            leftHipPivot,
+            rightHipPivot,
+            leftKneePivot,
+            rightKneePivot,
+            // Store previous rotations for smooth interpolation
+            prevRotations: {
+                leftShoulder: { x: 0, y: 0, z: 0 },
+                rightShoulder: { x: 0, y: 0, z: 0 },
+                leftElbow: { x: 0, y: 0, z: 0 },
+                rightElbow: { x: 0, y: 0, z: 0 },
+                leftHip: { x: 0, y: 0, z: 0 },
+                rightHip: { x: 0, y: 0, z: 0 },
+                leftKnee: { x: 0, y: 0, z: 0 },
+                rightKnee: { x: 0, y: 0, z: 0 }
+            },
+            // Track last pose data timestamp
+            lastPoseUpdate: Date.now(),
+            // Idle animation state
+            idleTime: 0
         };
         
         this.playerFigures.set(laneIndex, figureParts);
@@ -735,7 +784,8 @@ class WiiBowlingGame {
                 this.poseData[joint] = {
                     x: (landmark.x - 0.5) * 2, // Normalize to -1 to 1
                     y: (0.5 - landmark.y) * 2, // Flip Y and normalize
-                    z: landmark.z || 0
+                    z: landmark.z || 0,
+                    visibility: landmark.visibility || 0
                 };
             }
         });
@@ -760,59 +810,156 @@ class WiiBowlingGame {
         const figure = this.playerFigures.get(this.myLaneIndex);
         if (!figure) return;
         
+        const currentTime = Date.now();
+        const timeSinceLastUpdate = currentTime - figure.lastPoseUpdate;
+        
+        // Check if we have recent pose data (within last 500ms)
+        const hasRecentPoseData = timeSinceLastUpdate < 500;
+        
+        if (hasRecentPoseData) {
+            figure.lastPoseUpdate = currentTime;
+            figure.idleTime = 0;
+            this.animateFromPoseData(figure);
+        } else {
+            // Use idle animation
+            figure.idleTime = currentTime;
+            this.animateIdle(figure);
+        }
+        
         // Move figure based on depth
-        figure.group.position.z = 6 - this.playerDepth * 0.5;
+        if (this.playerDepth !== undefined) {
+            const targetZ = 6 - this.playerDepth * 0.5;
+            figure.group.position.z += (targetZ - figure.group.position.z) * 0.1;
+        }
+    }
+    
+    animateFromPoseData(figure) {
+        const pose = this.poseData;
+        const smoothing = 0.15; // Interpolation factor for smooth movement
         
-        // Animate arms based on pose data
-        if (this.poseData.leftShoulder && this.poseData.leftElbow) {
-            const leftArmAngle = Math.atan2(
-                this.poseData.leftElbow.y - this.poseData.leftShoulder.y,
-                this.poseData.leftElbow.x - this.poseData.leftShoulder.x
-            );
-            figure.leftUpperArm.rotation.z = leftArmAngle;
+        // Helper function to calculate joint rotation with constraints
+        const calculateJointRotation = (joint1, joint2, axis = 'z', constraintMin = -Math.PI/2, constraintMax = Math.PI/2) => {
+            if (!joint1 || !joint2 || joint1.visibility < 0.5 || joint2.visibility < 0.5) {
+                return 0;
+            }
+            
+            let angle = 0;
+            switch(axis) {
+                case 'x':
+                    angle = Math.atan2(joint2.z - joint1.z, joint2.y - joint1.y);
+                    break;
+                case 'y':
+                    angle = Math.atan2(joint2.x - joint1.x, joint2.z - joint1.z);
+                    break;
+                case 'z':
+                default:
+                    angle = Math.atan2(joint2.y - joint1.y, joint2.x - joint1.x);
+                    break;
+            }
+            
+            // Apply constraints
+            return Math.max(constraintMin, Math.min(constraintMax, angle));
+        };
+        
+        // Animate shoulders
+        if (pose.leftShoulder && pose.leftElbow) {
+            const leftShoulderAngle = calculateJointRotation(pose.leftShoulder, pose.leftElbow, 'z', -Math.PI, Math.PI/4);
+            const targetRotZ = figure.prevRotations.leftShoulder.z + (leftShoulderAngle - figure.prevRotations.leftShoulder.z) * smoothing;
+            figure.leftShoulderPivot.rotation.z = targetRotZ;
+            figure.prevRotations.leftShoulder.z = targetRotZ;
         }
         
-        if (this.poseData.rightShoulder && this.poseData.rightElbow) {
-            const rightArmAngle = Math.atan2(
-                this.poseData.rightElbow.y - this.poseData.rightShoulder.y,
-                this.poseData.rightElbow.x - this.poseData.rightShoulder.x
-            );
-            figure.rightUpperArm.rotation.z = rightArmAngle;
+        if (pose.rightShoulder && pose.rightElbow) {
+            const rightShoulderAngle = calculateJointRotation(pose.rightShoulder, pose.rightElbow, 'z', -Math.PI/4, Math.PI);
+            const targetRotZ = figure.prevRotations.rightShoulder.z + (rightShoulderAngle - figure.prevRotations.rightShoulder.z) * smoothing;
+            figure.rightShoulderPivot.rotation.z = targetRotZ;
+            figure.prevRotations.rightShoulder.z = targetRotZ;
         }
         
-        // Animate forearms
-        if (this.poseData.leftElbow && this.poseData.leftWrist) {
-            const leftForearmAngle = Math.atan2(
-                this.poseData.leftWrist.y - this.poseData.leftElbow.y,
-                this.poseData.leftWrist.x - this.poseData.leftElbow.x
-            );
-            figure.leftForearm.rotation.z = leftForearmAngle;
+        // Animate elbows
+        if (pose.leftElbow && pose.leftWrist) {
+            const leftElbowAngle = calculateJointRotation(pose.leftElbow, pose.leftWrist, 'z', -Math.PI/2, Math.PI/2);
+            const targetRotZ = figure.prevRotations.leftElbow.z + (leftElbowAngle - figure.prevRotations.leftElbow.z) * smoothing;
+            figure.leftElbowPivot.rotation.z = targetRotZ;
+            figure.prevRotations.leftElbow.z = targetRotZ;
         }
         
-        if (this.poseData.rightElbow && this.poseData.rightWrist) {
-            const rightForearmAngle = Math.atan2(
-                this.poseData.rightWrist.y - this.poseData.rightElbow.y,
-                this.poseData.rightWrist.x - this.poseData.rightElbow.x
-            );
-            figure.rightForearm.rotation.z = rightForearmAngle;
+        if (pose.rightElbow && pose.rightWrist) {
+            const rightElbowAngle = calculateJointRotation(pose.rightElbow, pose.rightWrist, 'z', -Math.PI/2, Math.PI/2);
+            const targetRotZ = figure.prevRotations.rightElbow.z + (rightElbowAngle - figure.prevRotations.rightElbow.z) * smoothing;
+            figure.rightElbowPivot.rotation.z = targetRotZ;
+            figure.prevRotations.rightElbow.z = targetRotZ;
         }
         
-        // Simple leg animation based on hip movement
-        if (this.poseData.leftHip && this.poseData.leftKnee) {
-            const leftLegAngle = Math.atan2(
-                this.poseData.leftKnee.y - this.poseData.leftHip.y,
-                this.poseData.leftKnee.x - this.poseData.leftHip.x
-            );
-            figure.leftUpperLeg.rotation.z = leftLegAngle * 0.5;
+        // Animate hips
+        if (pose.leftHip && pose.leftKnee) {
+            const leftHipAngle = calculateJointRotation(pose.leftHip, pose.leftKnee, 'x', -Math.PI/6, Math.PI/3);
+            const targetRotX = figure.prevRotations.leftHip.x + (leftHipAngle - figure.prevRotations.leftHip.x) * smoothing;
+            figure.leftHipPivot.rotation.x = targetRotX;
+            figure.prevRotations.leftHip.x = targetRotX;
         }
         
-        if (this.poseData.rightHip && this.poseData.rightKnee) {
-            const rightLegAngle = Math.atan2(
-                this.poseData.rightKnee.y - this.poseData.rightHip.y,
-                this.poseData.rightKnee.x - this.poseData.rightHip.x
-            );
-            figure.rightUpperLeg.rotation.z = rightLegAngle * 0.5;
+        if (pose.rightHip && pose.rightKnee) {
+            const rightHipAngle = calculateJointRotation(pose.rightHip, pose.rightKnee, 'x', -Math.PI/6, Math.PI/3);
+            const targetRotX = figure.prevRotations.rightHip.x + (rightHipAngle - figure.prevRotations.rightHip.x) * smoothing;
+            figure.rightHipPivot.rotation.x = targetRotX;
+            figure.prevRotations.rightHip.x = targetRotX;
         }
+        
+        // Animate knees
+        if (pose.leftKnee && pose.leftAnkle) {
+            const leftKneeAngle = calculateJointRotation(pose.leftKnee, pose.leftAnkle, 'x', -Math.PI/3, 0);
+            const targetRotX = figure.prevRotations.leftKnee.x + (leftKneeAngle - figure.prevRotations.leftKnee.x) * smoothing;
+            figure.leftKneePivot.rotation.x = targetRotX;
+            figure.prevRotations.leftKnee.x = targetRotX;
+        }
+        
+        if (pose.rightKnee && pose.rightAnkle) {
+            const rightKneeAngle = calculateJointRotation(pose.rightKnee, pose.rightAnkle, 'x', -Math.PI/3, 0);
+            const targetRotX = figure.prevRotations.rightKnee.x + (rightKneeAngle - figure.prevRotations.rightKnee.x) * smoothing;
+            figure.rightKneePivot.rotation.x = targetRotX;
+            figure.prevRotations.rightKnee.x = targetRotX;
+        }
+        
+        // Head tracking
+        if (pose.head) {
+            const headTiltX = pose.head.y * 0.3; // Nod
+            const headTiltY = pose.head.x * 0.3; // Turn
+            figure.head.rotation.x += (headTiltX - figure.head.rotation.x) * smoothing;
+            figure.head.rotation.y += (headTiltY - figure.head.rotation.y) * smoothing;
+        }
+    }
+    
+    animateIdle(figure) {
+        const time = figure.idleTime * 0.001; // Convert to seconds
+        const smoothing = 0.05;
+        
+        // Gentle breathing animation for torso
+        const breatheAmount = Math.sin(time * 2) * 0.02;
+        figure.torso.scale.y = 1 + breatheAmount;
+        
+        // Subtle swaying animation
+        const swayAmount = Math.sin(time * 0.8) * 0.1;
+        figure.group.rotation.z += (swayAmount - figure.group.rotation.z) * smoothing;
+        
+        // Return arms to neutral position
+        const neutralArmRotation = -0.2; // Slightly down
+        figure.leftShoulderPivot.rotation.z += (neutralArmRotation - figure.leftShoulderPivot.rotation.z) * smoothing;
+        figure.rightShoulderPivot.rotation.z += (-neutralArmRotation - figure.rightShoulderPivot.rotation.z) * smoothing;
+        
+        // Return elbows to neutral
+        figure.leftElbowPivot.rotation.z += (0 - figure.leftElbowPivot.rotation.z) * smoothing;
+        figure.rightElbowPivot.rotation.z += (0 - figure.rightElbowPivot.rotation.z) * smoothing;
+        
+        // Return legs to neutral
+        figure.leftHipPivot.rotation.x += (0 - figure.leftHipPivot.rotation.x) * smoothing;
+        figure.rightHipPivot.rotation.x += (0 - figure.rightHipPivot.rotation.x) * smoothing;
+        figure.leftKneePivot.rotation.x += (0 - figure.leftKneePivot.rotation.x) * smoothing;
+        figure.rightKneePivot.rotation.x += (0 - figure.rightKneePivot.rotation.x) * smoothing;
+        
+        // Return head to neutral
+        figure.head.rotation.x += (0 - figure.head.rotation.x) * smoothing;
+        figure.head.rotation.y += (0 - figure.head.rotation.y) * smoothing;
     }
     
     handlePlayerUpdates(presence) {
@@ -840,28 +987,40 @@ class WiiBowlingGame {
         
         // Update figure position based on depth
         if (playerData.depth !== undefined) {
-            figure.group.position.z = 6 - playerData.depth * 0.5;
+            const targetZ = 6 - playerData.depth * 0.5;
+            figure.group.position.z += (targetZ - figure.group.position.z) * 0.1;
         }
         
         // Update figure pose based on pose data
         if (playerData.poseData) {
             const pose = playerData.poseData;
+            const smoothing = 0.1;
             
-            // Animate arms
-            if (pose.leftShoulder && pose.leftElbow) {
+            // Animate other players with simplified but smooth animations
+            if (pose.leftShoulder && pose.leftElbow && pose.leftShoulder.visibility > 0.5 && pose.leftElbow.visibility > 0.5) {
                 const leftArmAngle = Math.atan2(
                     pose.leftElbow.y - pose.leftShoulder.y,
                     pose.leftElbow.x - pose.leftShoulder.x
                 );
-                figure.leftUpperArm.rotation.z = leftArmAngle;
+                figure.leftShoulderPivot.rotation.z += (leftArmAngle - figure.leftShoulderPivot.rotation.z) * smoothing;
             }
             
-            if (pose.rightShoulder && pose.rightElbow) {
+            if (pose.rightShoulder && pose.rightElbow && pose.rightShoulder.visibility > 0.5 && pose.rightElbow.visibility > 0.5) {
                 const rightArmAngle = Math.atan2(
                     pose.rightElbow.y - pose.rightShoulder.y,
                     pose.rightElbow.x - pose.rightShoulder.x
                 );
-                figure.rightUpperArm.rotation.z = rightArmAngle;
+                figure.rightShoulderPivot.rotation.z += (rightArmAngle - figure.rightShoulderPivot.rotation.z) * smoothing;
+            }
+            
+            // Update timestamp for this figure
+            figure.lastPoseUpdate = Date.now();
+        } else {
+            // Apply idle animation for other players too
+            const currentTime = Date.now();
+            if (currentTime - figure.lastPoseUpdate > 500) {
+                figure.idleTime = currentTime;
+                this.animateIdle(figure);
             }
         }
     }
